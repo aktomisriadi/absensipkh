@@ -31,6 +31,19 @@ button.primary,button.on{background:#1b3f73;color:#fff}button:disabled{opacity:.
 #pv img{display:block;margin:auto;width:90%}#pv h3{text-align:center;font-size:15px;line-height:1.4;margin:0}#pv img+h3{margin-top:12px}.inf{display:grid;grid-template-columns:170px 1fr auto;font-size:13px;line-height:1.9}
 table{width:100%;border-collapse:collapse;font-size:11px}th,td{border:1px solid #000;padding:3px;height:22px}
 #pv td{white-space:nowrap}#pv td:nth-child(1),#pv td:nth-child(4),#pv td:nth-child(5),#pv td:nth-child(8),#pv td:nth-child(9){text-align:center}
+#cetak{position:absolute;left:-9999px;top:0;width:200mm;background:#fff;color:#000}
+@page{size:220mm 330mm;margin:8mm 10mm}
+@media print{
+body{background:#fff;color:#000}header,main{display:none}#cetak{position:static}
+}
+#cetak .lembar{aspect-ratio:auto;padding:0;margin:0;break-after:page}#cetak .lembar:last-child{break-after:auto}
+#cetak img{display:block;margin:auto;max-width:190mm;max-height:37mm}
+#cetak h3{text-align:center;font-size:12pt;line-height:1.4;margin:0}#cetak img+h3{margin-top:3mm}
+#cetak .inf{grid-template-columns:45mm 1fr auto;font-size:11pt;line-height:1.5}
+#cetak table{table-layout:fixed;font-size:7pt}#cetak th,#cetak td{height:6.4mm;padding:0 .6mm;overflow:hidden;white-space:nowrap}
+#cetak td:nth-child(1),#cetak td:nth-child(4),#cetak td:nth-child(5),#cetak td:nth-child(8),#cetak td:nth-child(9){text-align:center}
+#cetak tr{break-inside:avoid}#cetak table+div{font-size:11pt;line-height:1.25;break-inside:avoid;margin-top:4mm!important}
+#cetak .lembar{display:flow-root;width:200mm;margin:0 auto;min-width:0}
 </style></head><body>
 <header><h1>Aplikasi Daftar Hadir (Konversi CSV/XLSX)</h1><p>Kertas F4 220 &times; 330 mm (potret) &middot; Data diproses di perangkat ini, tidak diunggah ke mana pun</p></header>
 <main>
@@ -46,9 +59,10 @@ table{width:100%;border-collapse:collapse;font-size:11px}th,td{border:1px solid 
 <h4>Pelaksanaan</h4><div id="il"></div><button type="button" id="addI">+ Tambah baris pelaksanaan</button>
 <h4>Penanda tangan</h4><div class="g"><label>Keterangan<input id="mgt" value="Mengetahui"></label><label>Jabatan<input id="jab" value="Penata Layanan Operasional"></label><label>Nama<input id="nm" value="Akto Misriadi, S.I.Kom"></label><label>NIP<input id="nip" value="199210012025211060"></label></div></section>
 <section><h2>4. Hasil konversi</h2>
-<button class="primary" id="bX">Unduh Excel</button> <button class="primary" id="bP">Unduh PDF</button> <button class="primary" id="bW">Unduh Word</button>
+<button class="primary" id="bX">Unduh Excel</button> <button class="primary" id="bP">Unduh PDF</button> <button class="primary" id="bW">Unduh Word</button> <button class="primary" id="bC">&#128424; Print</button>
 <div class="msg" id="err"></div><div class="tabs" id="tabs"></div><div class="scroll"><div id="pv"></div></div></section>
 </main>
+<div id="cetak"></div>
 <script>
 const H=['NO','NAMA','KELOMPOK','KK','NIK','DESA','ALAMAT','RT','RW','KEHADIRAN','KETERANGAN'];
 const W=[7,34,17,25,25,13,27,6,6,21,19]; // mm, total 200
@@ -108,7 +122,7 @@ const addI=(l='')=>addRow('il',[l,''],['Nama kolom','Isi (boleh kosong)']);
 const sign=()=>[$('mgt').value,$('jab').value,'','','',$('nm').value,'NIP '+$('nip').value];
 let cur=-1; // -1 = seluruh halaman
 function render(){
-  const P=getPages();['bP','bX','bW'].forEach(i=>$(i).disabled=!P.length);
+  const P=getPages();['bP','bX','bW','bC'].forEach(i=>$(i).disabled=!P.length);
   if(cur>=P.length)cur=-1;$('kopImg').src=kop;
   $('tabs').innerHTML=(P.length?`<button class="${cur<0?'on':''}" data-n="-1">Seluruh Halaman (${P.length})</button>`:'')+P.map((p,n)=>`<button class="${n===cur?'on':''}" data-n="${n}">Halaman ${n+1}</button>`).join('');
   $('pv').innerHTML=!P.length?'<div class="lembar">Muat file data untuk melihat hasilnya di sini.</div>':(cur<0?P:[P[cur]]).map(p=>`<div class="lembar"><img src="${kop}" alt="kop">`+
@@ -120,7 +134,7 @@ const imgSize=()=>new Promise((ok,no)=>{const i=new Image;i.onload=()=>{const s=
 const ext=()=>kop.startsWith('data:image/png')?'png':'jpeg';
 const fname=e=>'Daftar_Hadir'+($('kel').value?'_'+$('kel').value.replace(/[^\w]+/g,'_'):'')+'.'+e;
 function save(blob,n){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=n;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
-async function pdf(){
+async function pdf(win){
   const doc=new jspdf.jsPDF({orientation:'portrait',unit:'mm',format:[220,330]});
   const [w,h]=await imgSize();
   getPages().forEach((p,n)=>{if(n)doc.addPage();
@@ -130,23 +144,23 @@ async function pdf(){
   doc.setFont('helvetica','normal').setFontSize(11);y+=7;
   info(p.extra.length).forEach(([l,v])=>{doc.text(l,10,y);doc.text(v,55,y);y+=6});
   p.extra.forEach((t,i)=>doc.text(t,140,y-info(p.extra.length).length*6+i*6));
-  doc.autoTable({didParseCell:d=>{if(d.section==='body'){const c=d.cell;c.styles.fontSize=fit(String(c.raw),W[d.column.index],7);c.styles.overflow='visible'}},head:[H],body:p.rows,startY:y,theme:'grid',margin:{left:10,right:10,top:10,bottom:10},rowPageBreak:'avoid',
-    styles:{fontSize:7,textColor:0,lineColor:0,lineWidth:.2,minCellHeight:7,valign:'middle',cellPadding:.8},
+  const sig=p.sign.length*5+6,rh=Math.min(7,(322-y-8-sig)/(p.rows.length+1)),pad=Math.min(.8,rh*.1),fs=Math.min(7,(rh-2*pad)/.42);
+  doc.autoTable({didParseCell:d=>{if(d.section==='body'){const c=d.cell;c.styles.fontSize=fit(String(c.raw),W[d.column.index],fs);c.styles.overflow='visible'}},head:[H],body:p.rows,startY:y,theme:'grid',margin:{left:10,right:10,top:10,bottom:10},rowPageBreak:'avoid',
+    styles:{fontSize:fs,textColor:0,lineColor:0,lineWidth:.2,minCellHeight:rh,valign:'middle',cellPadding:pad},
     headStyles:{fillColor:255,halign:'center'},columnStyles:Object.fromEntries(W.map((v,i)=>[i,{cellWidth:v,...(C.includes(i)?{halign:'center'}:{})}]))});
-  y=doc.lastAutoTable.finalY+8;if(y+p.sign.length*5>322){doc.addPage();y=15}
+  y=doc.lastAutoTable.finalY+8;
   doc.setFontSize(11);p.sign.forEach((t,i)=>{if(t){doc.setFont('helvetica',i===nameAt(p.sign)?'bold':'normal');doc.text(t,140,y+i*5)}});
   doc.setFont('helvetica','normal');
   });
-  doc.save(fname('pdf'));
+  if(win){doc.autoPrint();win.location.href=doc.output('bloburl')}else doc.save(fname('pdf'));
 }
 async function xlsx(){
-  const b=new ExcelJS.Workbook(),s=b.addWorksheet('ABSENSI');
-  s.columns=W.map(v=>({width:v/2}));
+  const b=new ExcelJS.Workbook();
   const [w,h]=await imgSize(),px=96/25.4;
   const id=b.addImage({base64:kop,extension:ext()});
   const font=(c,o={})=>c.font={name:'Arial',size:11,...o};
-  let n=1;const P=getPages();
-  P.forEach((p,q)=>{
+  getPages().forEach((p,q)=>{
+    const s=b.addWorksheet('Hal '+(q+1));s.columns=W.map(v=>({width:v/2}));let n=1;
     for(let i=0;i<7;i++)s.getRow(n+i).height=h*2.835/7;
     s.addImage(id,{tl:{col:1,row:n-1},ext:{width:w*px,height:h*px}});n+=7;
     titles().forEach(t=>{s.mergeCells(n,1,n,11);const c=s.getCell(n,1);c.value=t;font(c,{bold:true,size:12});c.alignment={horizontal:'center',vertical:'middle'};s.getRow(n).height=18;n++});
@@ -157,32 +171,41 @@ async function xlsx(){
       c.border={top:{style:'thin'},left:{style:'thin'},bottom:{style:'thin'},right:{style:'thin'}};
       c.alignment={vertical:'middle',shrinkToFit:true,horizontal:!k||C.includes(i)?'center':'left'};if(i===3||i===4)c.numFmt='@'})});
     n++;p.sign.forEach((t,i)=>{const c=s.getCell(n++,7);c.value=t;font(c,{bold:i===nameAt(p.sign)})});
-    if(q<P.length-1)s.getRow(n-1).addPageBreak();
+    s.pageSetup={orientation:'portrait',fitToPage:true,fitToWidth:1,fitToHeight:1,horizontalCentered:true,margins:{left:.3,right:.3,top:.3,bottom:.3,header:0,footer:0}};
   });
-  s.pageSetup={orientation:'portrait',scale:96,margins:{left:.3,right:.3,top:.3,bottom:.3,header:0,footer:0}};
-  const z=await JSZip.loadAsync(await b.xlsx.writeBuffer()),p='xl/worksheets/sheet1.xml';
-  let x=await z.file(p).async('string');
-  x=x.replace('<pageSetup','<pageSetup paperWidth="220mm" paperHeight="330mm"');
-  z.file(p,x);save(await z.generateAsync({type:'blob'}),fname('xlsx'));
+  const z=await JSZip.loadAsync(await b.xlsx.writeBuffer());
+  for(const p of Object.keys(z.files).filter(k=>/worksheets\/sheet\d+\.xml$/.test(k))){
+    const x=await z.file(p).async('string');z.file(p,x.replace('<pageSetup','<pageSetup paperWidth="220mm" paperHeight="330mm"'))}
+  save(await z.generateAsync({type:'blob'}),fname('xlsx'));
 }
 async function word(){
   const D=docx,tw=mm=>Math.round(mm*56.693),[w,h]=await imgSize();
   const P=(t,o={})=>new D.Paragraph({alignment:o.al,children:[new D.TextRun({text:t,bold:o.b,size:o.s||22,font:'Arial'})]});
   const none={style:D.BorderStyle.NONE,size:0,color:'FFFFFF'};
-  const table=(data,widths,head,plain)=>new D.Table({width:{size:tw(200),type:D.WidthType.DXA},columnWidths:widths.map(tw),
+  const table=(data,widths,head,plain,rh=6.8,fs=14)=>new D.Table({width:{size:tw(200),type:D.WidthType.DXA},columnWidths:widths.map(tw),
     borders:plain?{top:none,bottom:none,left:none,right:none,insideHorizontal:none,insideVertical:none}:undefined,
-    rows:data.map((r,k)=>new D.TableRow({tableHeader:head&&!k,cantSplit:true,height:{value:tw(plain?5:6.8),rule:'atLeast'},
+    rows:data.map((r,k)=>new D.TableRow({tableHeader:head&&!k,cantSplit:true,height:{value:tw(plain?5:rh),rule:'atLeast'},
       children:r.map((v,i)=>new D.TableCell({width:{size:tw(widths[i]),type:D.WidthType.DXA},verticalAlign:'center',margins:{left:60,right:60},
-        children:[P(v,{s:plain?22:(head&&!k?14:Math.max(8,Math.floor(fit(v,widths[i],7)*2))),b:head&&!k,al:!plain&&(C.includes(i)||!k)?'center':undefined})]}))}))});
+        children:[P(v,{s:plain?22:(head&&!k?fs:Math.max(2,Math.floor(fit(v,widths[i],fs/2)*2))),b:head&&!k,al:!plain&&(C.includes(i)||!k)?'center':undefined})]}))}))});
   const img=q=>new D.Paragraph({pageBreakBefore:q>0,alignment:'center',children:[new D.ImageRun({data:Uint8Array.from(atob(kop.split(',')[1]),c=>c.charCodeAt(0)),transformation:{width:w*96/25.4,height:h*96/25.4}})]});
   const doc=new D.Document({sections:[{properties:{page:{size:{width:tw(220),height:tw(330),orientation:D.PageOrientation.PORTRAIT},
     margin:{top:tw(8),bottom:tw(10),left:tw(10),right:tw(10)}}},
     children:getPages().flatMap((p,q)=>[img(q),...titles().map(t=>P(t,{b:true,s:24,al:'center'})),P(''),
-      ...(info(p.extra.length).length?[table(info(p.extra.length).map((x,i)=>[...x,p.extra[i]||'']),[45,80,75],false,true)]:[]),P(''),table([H,...p.rows],W,true),P(''),
+      ...(info(p.extra.length).length?[table(info(p.extra.length).map((x,i)=>[...x,p.extra[i]||'']),[45,80,75],false,true)]:[]),P(''),(()=>{const lain=h+titles().length*5.5+10+info(p.extra.length).length*5.5+p.sign.length*4.5+8,rh=Math.min(6.8,(308-lain)/(p.rows.length+1));return table([H,...p.rows],W,true,false,rh,Math.max(2,Math.min(14,Math.floor(rh/.45*2))))})(),P(''),
       ...p.sign.map((t,i)=>new D.Paragraph({indent:{left:tw(130)},keepNext:true,keepLines:true,children:[new D.TextRun({text:t,font:'Arial',size:22,bold:i===nameAt(p.sign)})]}))])}]});
   save(await D.Packer.toBlob(doc),fname('docx'));
 }
-[['bP',pdf],['bX',xlsx],['bW',word]].forEach(([id,f])=>$(id).onclick=()=>f().catch(e=>$('err').textContent='Gagal menyimpan: '+e.message));
+// cetak halaman ini langsung: semua lembar disalin ke #cetak
+function siapkanCetak(){
+  const lama=cur;cur=-1;render();$('cetak').innerHTML=getPages().length?$('pv').innerHTML:'';cur=lama;render();
+  $('cetak').querySelectorAll('table tr').forEach(tr=>[...tr.children].forEach((c,i)=>{if(c.tagName==='TD')c.style.fontSize=fit(c.textContent,W[i],7)+'pt'}));
+  // perkecil lembar yang lebih tinggi dari satu kertas (330 mm dikurangi margin)
+  const maks=310*96/25.4;
+  $('cetak').querySelectorAll('.lembar').forEach(l=>{const h=l.offsetHeight;if(h>maks)l.style.zoom=maks/h});
+}
+window.addEventListener('beforeprint',siapkanCetak);
+$('bC').onclick=()=>{siapkanCetak();window.print()};
+[['bP',()=>pdf()],['bX',xlsx],['bW',word]].forEach(([id,f])=>$(id).onclick=()=>f().catch(e=>$('err').textContent='Gagal menyimpan: '+e.message));
 $('fData').onchange=async e=>{const f=e.target.files[0];if(!f)return;
   try{wb=/\.csv$/i.test(f.name)?XLSX.read(await f.text(),{type:'string',raw:true}):XLSX.read(await f.arrayBuffer(),{type:'array'});
     $('sheet').innerHTML=wb.SheetNames.map(n=>`<option>${esc(n)}</option>`).join('');readSheet()}
